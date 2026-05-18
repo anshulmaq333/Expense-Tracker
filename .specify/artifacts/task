@@ -1,0 +1,383 @@
+# Tasks: Expense Tracker CLI
+
+**Derived from**: specification.md, plan.md  
+**Date**: May 16, 2026  
+
+---
+
+## Core Implementation Tasks
+
+### Command: Add Expense
+**Spec Reference**: specification.md § Core Features § 1. Add Expense
+
+**Acceptance Criteria**:
+- [ ] Accept `--amount` (required, positive decimal)
+- [ ] Accept `--description` (required, 1-200 chars)
+- [ ] Accept `--category` (required, one of: food, transport, utilities, entertainment, health, other)
+- [ ] Accept `--date` (optional, YYYY-MM-DD format, defaults to today)
+- [ ] Validate amount is positive (reject <= 0)
+- [ ] Validate description not empty
+- [ ] Validate category from allowed list
+- [ ] Validate date format and not in future
+- [ ] Generate UUID for expense ID
+- [ ] Create expense record with: id, amount, description, category, date, timestamp
+- [ ] Append to expenses.json
+- [ ] Print: `✓ Expense added: $X.XX - [description] ([category]) on [date]`
+- [ ] Return exit code 0 on success, 1 on validation error
+
+**Test Cases**:
+```bash
+python main.py add --amount 25.50 --description "Lunch at cafe" --category food
+python main.py add --amount 15 --description "Taxi" --category transport  # integer amount
+python main.py add --amount 25 --description "Test" --category food  # default date (today)
+python main.py add --amount -10 --description "Test" --category food  # reject negative
+python main.py add --amount 25 --description "" --category food  # reject empty description
+python main.py add --amount 25 --description "Test" --category invalid  # reject invalid category
+python main.py add --amount 25 --description "Test" --category food --date 2099-01-01  # reject future date
+```
+
+---
+
+### Command: List Expenses
+**Spec Reference**: specification.md § Core Features § 2. List Expenses
+
+**Acceptance Criteria**:
+- [ ] Load all expenses from expenses.json
+- [ ] Display in table format: ID | Date | Description | Category | Amount
+- [ ] Truncate ID to 8 chars, description to 22 chars in table
+- [ ] Show all expenses by default (no args)
+- [ ] Accept `--category` filter (single category)
+- [ ] Accept `--from` and `--to` for date range filter
+- [ ] Both `--from` and `--to` must be provided together (error if only one)
+- [ ] Validate date format (YYYY-MM-DD)
+- [ ] Validate from_date <= to_date (error if not)
+- [ ] Calculate and display total at bottom
+- [ ] Handle empty database: "No expenses recorded yet."
+- [ ] Handle no matches: "No expenses found."
+- [ ] Return exit code 0 on success
+
+**Test Cases**:
+```bash
+python main.py list  # all expenses
+python main.py list --category food  # filter by category
+python main.py list --from 2026-05-01 --to 2026-05-31  # date range
+python main.py list --category food --from 2026-05-01 --to 2026-05-31  # combined filters
+python main.py list --category invalid  # reject invalid category
+python main.py list --from 2026-05-01  # reject missing --to
+python main.py list --from 2026-05-31 --to 2026-05-01  # reject invalid range
+```
+
+---
+
+### Command: Show Expense
+**Spec Reference**: specification.md § Core Features § 3. View Expense Details
+
+**Acceptance Criteria**:
+- [ ] Accept expense ID (or ID prefix) as positional argument
+- [ ] Search for expense matching ID (or starting with prefix)
+- [ ] Display full details on match:
+  - Expense: [id]
+  - Description: [description]
+  - Amount: $[amount]
+  - Category: [category]
+  - Date: [date]
+  - Created: [timestamp]
+- [ ] Error on not found: "Error: Expense not found: [id]"
+- [ ] Support ID prefix matching (show first match)
+- [ ] Return exit code 0 on success
+
+**Test Cases**:
+```bash
+python main.py show <full-id>  # show by full ID
+python main.py show <8-char-prefix>  # show by prefix
+python main.py show nonexistent  # error on not found
+```
+
+---
+
+### Command: Delete Expense
+**Spec Reference**: specification.md § Core Features § 4. Delete Expense
+
+**Acceptance Criteria**:
+- [ ] Accept expense ID (or prefix) as positional argument
+- [ ] Find expense by ID or prefix
+- [ ] Remove from expenses list
+- [ ] Save updated expenses.json
+- [ ] Print: `✓ Expense deleted: [id] - [description] ($[amount])`
+- [ ] Error on not found: "Error: Expense not found: [id]"
+- [ ] Return exit code 0 on success
+
+**Test Cases**:
+```bash
+python main.py delete <id>  # delete by full ID
+python main.py delete <prefix>  # delete by prefix
+python main.py delete nonexistent  # error on not found
+```
+
+---
+
+### Command: Summary
+**Spec Reference**: specification.md § Core Features § Summary (not detailed, but implied by test guide)
+
+**Acceptance Criteria**:
+- [ ] Load all expenses
+- [ ] Accept optional `--from` and `--to` date range filters
+- [ ] Calculate total spending
+- [ ] Calculate count of records
+- [ ] Calculate totals by category (amount and count)
+- [ ] Display:
+  - Total Expenses: $X.XX (or with date range)
+  - Number of Records: [count]
+  - Breakdown by Category: (sorted alphabetically)
+    - [category]: $[amount] ([count] expense/expenses)
+- [ ] Only show categories that have expenses
+- [ ] Handle empty database: "No expenses recorded yet."
+- [ ] Handle no matches for date range: "No expenses found for the specified period."
+- [ ] Return exit code 0 on success
+
+**Test Cases**:
+```bash
+python main.py summary  # all time
+python main.py summary --from 2026-05-01 --to 2026-05-31  # date range
+```
+
+---
+
+## File I/O & Data Persistence Tasks
+
+### Data File Management
+**Spec Reference**: specification.md § Data Persistence § File: expenses.json
+
+**Acceptance Criteria**:
+- [ ] Load from expenses.json (or create if missing)
+- [ ] Auto-create on first run with: `{"version": "1.0", "expenses": []}`
+- [ ] Error on corrupted JSON: "Error: expenses.json is corrupted or invalid JSON..."
+- [ ] Exit with code 1 on JSON parse error
+- [ ] Exit with code 2 on I/O error
+- [ ] Save entire file on each modification
+- [ ] Pretty-print JSON with 2-space indentation
+- [ ] Preserve data across commands
+
+**Test Cases**:
+```bash
+# First run
+rm expenses.json
+python main.py list  # should create expenses.json
+
+# Corrupted file
+echo "{ invalid json" > expenses.json
+python main.py list  # should error with exit code 1
+```
+
+---
+
+## Validation & Error Handling Tasks
+
+### Input Validation
+**Spec Reference**: specification.md § Core Features (validation for each command)  
+**Plan Reference**: plan.md § Input Validation Flow
+
+**Acceptance Criteria**:
+- [ ] Validate amount: must be positive (> 0)
+  - Error: "Error: Amount must be positive. Got: [value]"
+  - Error: "Error: Amount must be a valid number. Got: [value]"
+- [ ] Validate category: must be in allowed list
+  - Error: "Error: Invalid category. Must be one of: [list]"
+- [ ] Validate description: non-empty, max 200 chars
+  - Error: "Error: Description cannot be empty."
+  - Error: "Error: Description must be 200 characters or less."
+- [ ] Validate date format: YYYY-MM-DD
+  - Error: "Error: Invalid date format or date does not exist. Expected: YYYY-MM-DD. Got: [value]"
+- [ ] Validate date: not in future
+  - Error: "Error: Date cannot be in the future. Got: [date]"
+- [ ] Validate category from allowed list on filter
+  - Error: "Error: Invalid category. Must be one of: [list]"
+- [ ] Validate date range: both or neither provided
+  - Error: "Error: --from and --to must be used together."
+- [ ] Validate date range: from <= to
+  - Error: "Error: From date must be before or equal to to date"
+
+**Test Cases**:
+```bash
+python main.py add --amount -10 --description "Test" --category food  # negative
+python main.py add --amount 0 --description "Test" --category food  # zero
+python main.py add --amount abc --description "Test" --category food  # not number
+python main.py add --amount 25 --description "" --category food  # empty desc
+python main.py add --amount 25 --description "$(printf 'x%.0s' {1..201})" --category food  # too long
+python main.py add --amount 25 --description "Test" --category invalid  # bad category
+python main.py add --amount 25 --description "Test" --category food --date 2099-01-01  # future
+python main.py add --amount 25 --description "Test" --category food --date 2026-13-01  # invalid
+python main.py list --from 2026-05-01  # missing --to
+python main.py list --from 2026-05-31 --to 2026-05-01  # from > to
+```
+
+---
+
+## CLI Interface Tasks
+
+### Argument Parsing & Help
+**Plan Reference**: plan.md § CLI Entry Point
+
+**Acceptance Criteria**:
+- [ ] Create argparse parser with subcommands
+- [ ] Define subcommands: add, list, show, delete, summary
+- [ ] `python main.py --help` shows all commands
+- [ ] `python main.py <command> --help` shows command help
+- [ ] All required arguments have help text
+- [ ] All optional arguments have help text
+- [ ] Default values shown in help (e.g., date defaults to today)
+- [ ] Exit code 0 on successful completion
+- [ ] Exit code 1 on validation error
+- [ ] Exit code 2 on file I/O error
+
+**Test Cases**:
+```bash
+python main.py --help
+python main.py add --help
+python main.py list --help
+python main.py show --help
+python main.py delete --help
+python main.py summary --help
+```
+
+---
+
+## Data Format Tasks
+
+### Expense Record Structure
+**Plan Reference**: plan.md § Data Model
+
+**Acceptance Criteria**:
+- [ ] Each expense has: id (UUID), amount (float), description (string), category (string), date (YYYY-MM-DD), timestamp (ISO 8601)
+- [ ] ID generated as UUID (unique across all records)
+- [ ] Timestamp captures creation time in ISO format
+- [ ] Amount stored as float with full precision
+- [ ] Date stored as string (YYYY-MM-DD)
+- [ ] All fields required in record
+- [ ] Total expenses stored in JSON under "expenses" key
+- [ ] Version field in JSON for compatibility
+
+**Test Cases**:
+```bash
+python main.py add --amount 25.50 --description "Test" --category food
+# Check expenses.json for structure:
+# {"version": "1.0", "expenses": [...]}
+```
+
+---
+
+## Formatting & Output Tasks
+
+### Display Formatting
+**Plan Reference**: plan.md § Formatting & Output
+
+**Acceptance Criteria**:
+- [ ] Currency displayed as $XX.XX (two decimal places)
+- [ ] Table columns: ID | Date | Description | Category | Amount
+- [ ] ID column width: 8 chars (truncated from full UUID)
+- [ ] Date column width: 10 chars (YYYY-MM-DD)
+- [ ] Description column width: 22 chars (truncated in table, full in details)
+- [ ] Category column width: 13 chars
+- [ ] Amount column width: 9+ chars (includes $ and decimal)
+- [ ] Total line: "Total: $X.XX"
+- [ ] Success messages start with ✓
+- [ ] Error messages start with "Error:"
+- [ ] Summary shows category breakdown sorted alphabetically
+
+**Test Cases**:
+```bash
+python main.py add --amount 25.50 --description "Lunch at the cafe" --category food
+python main.py list  # verify formatting
+python main.py show <id>  # verify full description shown
+python main.py summary  # verify category sorting
+```
+
+---
+
+## Performance & Scalability Tasks
+
+### Performance Requirements
+**Plan Reference**: plan.md § Performance Considerations
+
+**Acceptance Criteria**:
+- [ ] Add command completes in < 50ms
+- [ ] List command completes in < 200ms
+- [ ] Summary command completes in < 100ms
+- [ ] Handles 10,000+ records without issues
+- [ ] No memory issues with large datasets
+- [ ] Startup time < 100ms
+
+**Test Cases**:
+```bash
+# Add multiple records and time operations
+time python main.py add --amount 25.50 --description "Test" --category food
+time python main.py list
+time python main.py summary
+```
+
+---
+
+## Testing & Documentation Tasks
+
+### Manual Test Coverage
+**Spec Reference**: TESTING.md (external reference)
+
+**Acceptance Criteria**:
+- [ ] All 5 commands tested (add, list, show, delete, summary)
+- [ ] All validation rules tested
+- [ ] All filters tested
+- [ ] Empty database tested
+- [ ] Data persistence tested
+- [ ] Edge cases tested (max length, boundary dates, etc.)
+- [ ] Error cases tested with proper messages
+- [ ] File corruption handling tested
+
+---
+
+## Success Criteria Checklist
+
+- [ ] All 5 commands implemented and working
+- [ ] All validation rules enforced
+- [ ] JSON persistence working (auto-create, error on corruption)
+- [ ] CLI interface complete with help
+- [ ] Error messages clear and helpful
+- [ ] Exit codes correct (0, 1, 2)
+- [ ] No external dependencies
+- [ ] Performance acceptable
+- [ ] Manual tests pass
+- [ ] Code follows PEP 8
+
+---
+
+## Quick Verification Commands
+
+```bash
+# Add
+python main.py add --amount 25.50 --description "Lunch" --category food
+python main.py add --amount 15 --description "Taxi" --category transport
+python main.py add --amount 120 --description "Electric" --category utilities
+
+# List
+python main.py list
+python main.py list --category food
+python main.py list --from 2026-05-01 --to 2026-05-31
+
+# Summary
+python main.py summary
+
+# Show
+python main.py show <id>
+
+# Delete
+python main.py delete <id>
+
+# Validation tests
+python main.py add --amount -10 --description "Test" --category food  # reject
+python main.py add --amount 25 --description "Test" --category invalid  # reject
+python main.py add --amount 25 --description "Test" --category food --date 2099-01-01  # reject
+```
+
+---
+
+**Status**: Ready for implementation  
+**Last Updated**: May 16, 2026
